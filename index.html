@@ -495,6 +495,15 @@
   body.coarse #btnRotateHud{ display:block; }
   body.manual-rotated #btnRotateMenu, body.manual-rotated #btnRotateHud{
     border-color:var(--gold); background:rgba(60,52,8,.88); color:#fff; }
+  /* WC-1.0.3: in a genuinely landscape viewport (the browser turned
+     with the phone) the manual rotate view must never engage - CSS
+     rotation plus device rotation cancel into a portrait game. JS
+     sets body.viewport-landscape and auto-disengages any manual
+     rotation; the toggles hide so they cannot offer a double
+     rotation. In a portrait-locked view the class never sets and
+     the toggles work exactly as before. */
+  body.coarse.viewport-landscape #btnRotateMenu,
+  body.coarse.viewport-landscape #btnRotateHud{ display:none; }
   /* ---------- rotate notice (landscape presentation only) ----------
      Shown only while body.portrait-block is set by JS: a touch device
      in a portrait viewport, not manually rotated, while a race or its
@@ -1991,7 +2000,7 @@ function engineStop(){ if (engineNodes && AC){ try{ engineNodes.o.stop(); engine
    storage access is wrapped in try/catch, so a storage failure
    leaves the game running on in-memory state.
    ===================================================================== */
-var GAME_VERSION = "WC-1.0.2";
+var GAME_VERSION = "WC-1.0.3";
 var SAVE_KEY = "mc3d.save.v2";
 var SAVE_BAK_KEY = "mc3d.save.v2.bak";
 var ERRLOG_KEY = "mc3d.errlog";
@@ -3010,8 +3019,9 @@ function ribbonFromPts(pts, tans, half, yOff, vScale, flare){
    Southern hemisphere: Winter 1 Jun - 31 Aug, Spring 1 Sep - 30 Nov,
    Summer 1 Dec - 28/29 Feb (the base look - no skin change). Overlays
    stack: Christmas (1 - 26 Dec) sits inside Summer; the birthdays
-   sit inside Winter. Birthdays are celebrated on the day itself,
-   plus the closest Saturday/Sunday within 3 days either side.
+   sit inside Winter. Birthdays are celebrated on the
+   day itself, plus the closest Saturday/Sunday within 3 days either
+   side (a tie goes to the first-listed birthday).
    Performance: the winter skin is a palette/lighting swap on a
    shallow copy of the track def at build time (zero per-frame cost);
    snowfall is ONE THREE.Points draw (600 flakes, preallocated);
@@ -5964,7 +5974,15 @@ document.addEventListener("touchstart", function(){ document.body.classList.add(
    viewport (drives only the start-screen landscape note).
    body.portrait-block = prompt visible and race held.
    body.manual-rotated = the CSS rotate view is on.
-   body.coarse = coarse-pointer device (drives the rotate toggles). */
+   body.coarse = coarse-pointer device (drives the rotate toggles).
+   body.viewport-landscape = the visible area itself is landscape
+   (WC-1.0.3): the manual rotate view auto-disengages there and its
+   toggles hide, because CSS rotation on top of a browser that DID
+   turn with the phone (Safari, the LinkedIn in-app browser) is a
+   double rotation that presents the game in portrait. Returning
+   to portrait never re-engages rotation by itself - mid-race the
+   rotate prompt offers ROTATE THE GAME, in the menus the ROTATE
+   VIEW toggle reappears, and the player chooses. */
 var touchCached = null;
 function isTouchDevice(){
   if (touchCached === null)
@@ -5972,20 +5990,44 @@ function isTouchDevice(){
   return touchCached;
 }
 var manualRotated = false;
-function setManualRotated(on){
-  manualRotated = !!on;
-  window.__manualRotated = manualRotated;
-  document.body.classList.toggle("manual-rotated", manualRotated);
+function updateRotateLabels(){
   var lbl = manualRotated ? "\u21BB ROTATED - TAP TO UNDO" : "\u21BB ROTATE VIEW";
   var bm = document.getElementById("btnRotateMenu"); if (bm) bm.innerHTML = lbl;
   var bh = document.getElementById("btnRotateHud"); if (bh) bh.innerHTML = lbl;
+}
+function setManualRotated(on){
+  /* WC-1.0.3: never engage the CSS rotation inside a landscape
+     viewport, however the tap was reached - that is the double
+     rotation. Disengaging is always allowed. */
+  if (on){ var vr0 = visibleRect(); if (vr0.w > vr0.h) on = false; }
+  manualRotated = !!on;
+  window.__manualRotated = manualRotated;
+  document.body.classList.toggle("manual-rotated", manualRotated);
+  updateRotateLabels();
   applyGameSize(); /* renderer + camera to the swapped (or restored) aspect */
   checkOrientation();
 }
 function checkOrientation(){
   var vr = visibleRect();
   var portrait = vr.h > vr.w;
+  var landscape = vr.w > vr.h;
   var touch = isTouchDevice();
+  document.body.classList.toggle("viewport-landscape", landscape);
+  if (landscape && manualRotated){
+    /* The browser turned with the phone while the manual rotate
+       view was on (WC-1.0.3 double-rotation fix): drop the CSS
+       rotation so the game presents normally in the landscape
+       viewport. Cleared directly, not via setManualRotated, so
+       this stays safe to run every frame from the main loop.
+       Nothing here re-engages rotation when the viewport returns
+       to portrait - the prompt / toggle offer it and the player
+       taps, so orientation never flips mid-race unasked. */
+    manualRotated = false;
+    window.__manualRotated = false;
+    document.body.classList.remove("manual-rotated");
+    updateRotateLabels();
+    applyGameSize(); /* renderer + camera back to the real aspect */
+  }
   document.body.classList.toggle("coarse", touch);
   document.body.classList.toggle("portrait-phone", touch && portrait && !manualRotated);
   var inRace = (state === "race" || state === "countdown");
@@ -5994,12 +6036,16 @@ function checkOrientation(){
   if (block) engineUpdate(0, false);
 }
 window.addEventListener("resize", checkOrientation);
-window.addEventListener("orientationchange", checkOrientation);
+window.addEventListener("orientationchange", function(){
+  checkOrientation();
+  setTimeout(onVisibleAreaChange, 60);
+  setTimeout(onVisibleAreaChange, 350);
+});
 /* Browser chrome appearing, hiding or sliding (and pinch zoom)
    changes the visible area without necessarily firing a window
    resize: follow visualViewport directly so the game refits itself
    to the area actually on show, every time it moves. */
-function onVisibleAreaChange(){ applyGameSize(); checkOrientation(); }
+function onVisibleAreaChange(){ checkOrientation(); applyGameSize(); }
 if (window.visualViewport){
   window.visualViewport.addEventListener("resize", onVisibleAreaChange);
   window.visualViewport.addEventListener("scroll", onVisibleAreaChange);
@@ -19373,6 +19419,7 @@ window.__audio52 = {
   } catch(e){ /* silent */ }
 })();
 </script>
+
 <script data-goatcounter="https://henderson-games.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
