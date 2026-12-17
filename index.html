@@ -13148,6 +13148,7 @@ function f2GuaranteeFor(r){
   return f2EffectiveCold(r) < 3;
 }
 function f2SetupRace(isOnline, wasCountdown){
+  if (window.goatcounter && window.goatcounter.count) { try { window.goatcounter.count({path: 'race-start', title: 'Race start', event: true}) } catch(e) {} }
   /* a mid-countdown restart resets the full timeline, swoop and
      all; a quick-restart (PLAY AGAIN) skips the swoop; the
      reduceMotion setting skips it for everyone */
@@ -19372,6 +19373,6 @@ window.__audio52 = {
   } catch(e){ /* silent */ }
 })();
 </script>
-
+<script data-goatcounter="https://henderson-games.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
