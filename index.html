@@ -11513,7 +11513,14 @@ function computePositions(){
   sorted.forEach(function(r, i){ r.racePos = i + 1; });
   return sorted;
 }
+function __gcSendRaceFinish(completed){
+  if (!completed || window.__gcRaceFinishSent) return;
+  if (typeof raceMode !== "undefined" && (raceMode === "freedrive" || raceMode === "paint")) return;
+  window.__gcRaceFinishSent = true;
+  if (window.goatcounter && window.goatcounter.count) { try { window.goatcounter.count({path: 'race-finish', title: 'Race finish', event: true}) } catch(e) {} }
+}
 function finishRace(){
+  __gcSendRaceFinish((typeof raceMode !== "undefined" && raceMode === "battle") || (typeof player !== "undefined" && !!(player && player.finished)));
   state = "finished";
   document.body.classList.remove("racing");
   engineStop(); stopMusic(); startMusic();
@@ -13252,7 +13259,10 @@ function f2GuaranteeFor(r){
   return f2EffectiveCold(r) < 3;
 }
 function f2SetupRace(isOnline, wasCountdown){
+  window.__gcRaceStarts = (window.__gcRaceStarts || 0) + 1;
+  window.__gcRaceFinishSent = false;
   if (window.goatcounter && window.goatcounter.count) { try { window.goatcounter.count({path: 'race-start', title: 'Race start', event: true}) } catch(e) {} }
+  if (window.__gcRaceStarts === 2 && window.goatcounter && window.goatcounter.count) { try { window.goatcounter.count({path: 'second-race', title: 'Second race', event: true}) } catch(e) {} }
   /* a mid-countdown restart resets the full timeline, swoop and
      all; a quick-restart (PLAY AGAIN) skips the swoop; the
      reduceMotion setting skips it for everyone */
@@ -14997,6 +15007,7 @@ function mpGuestFinish(data){
   if (data.unfinished) title = "RACE UNFINISHED"; /* Task 5.5 rule 7: results-so-far, race marked unfinished */
   document.getElementById("resultTitle").textContent = title;
   var mine = sorted[pos - 1];
+  __gcSendRaceFinish(!data.unfinished && ((typeof raceMode !== "undefined" && raceMode === "battle") || !!(mine && mine.total)));
   document.getElementById("resultLap").textContent =
     (raceMode === "battle" && mine) ? ("Your points: " + (mine.pts || 0))
     : ((mine && mine.best) ?
